@@ -1,0 +1,204 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <title>LosslessScope 无损鉴频</title>
+  <link rel="stylesheet" href="styles.css?v=20260730-scroll1">
+</head>
+<body>
+  <div class="app-shell" id="app">
+    <header class="topbar">
+      <div class="brand-block">
+        <div class="brand-mark" aria-hidden="true"><span></span><span></span><span></span><span></span><span></span></div>
+        <div>
+          <h1>LosslessScope</h1>
+          <p>无损鉴频</p>
+        </div>
+      </div>
+
+      <div class="header-actions">
+        <span class="local-badge"><i></i>本机离线分析</span>
+        <button class="button secondary" id="addFolderButton" type="button"><span aria-hidden="true">▣</span> 添加文件夹</button>
+        <button class="button primary" id="addFilesButton" type="button"><span aria-hidden="true">＋</span> 添加音频</button>
+        <input id="fileInput" type="file" accept="audio/*,.flac,.wav,.wave,.aiff,.aif,.mp3,.aac,.m4a,.ogg,.oga,.opus,.webm" multiple hidden>
+        <input id="folderInput" type="file" accept="audio/*,.flac,.wav,.wave,.aiff,.aif,.mp3,.aac,.m4a,.ogg,.oga,.opus,.webm" multiple webkitdirectory hidden>
+      </div>
+    </header>
+
+    <div class="workspace">
+      <aside class="library" aria-label="音频队列">
+        <div class="library-toolbar">
+          <label class="search-box">
+            <span aria-hidden="true">⌕</span>
+            <input id="searchInput" type="search" placeholder="筛选曲目" autocomplete="off">
+          </label>
+          <button class="icon-button" id="clearButton" type="button" title="清空列表" aria-label="清空列表">×</button>
+        </div>
+
+        <div class="library-filters" aria-label="列表筛选与排序">
+          <label class="filter-control">
+            <span>排序</span>
+            <select id="sortSelect" aria-label="排序方式">
+              <option value="added">文件顺序</option>
+              <option value="confidence-desc">置信度：高到低</option>
+              <option value="confidence-asc">置信度：低到高</option>
+            </select>
+          </label>
+          <label class="filter-control">
+            <span>判断</span>
+            <select id="verdictFilter" aria-label="按判断筛选">
+              <option value="all">全部判断</option>
+              <option value="clean">未见明显有损特征</option>
+              <option value="transcode">疑似有损转码</option>
+              <option value="upsampled">可能为升采样音源</option>
+              <option value="review">需要人工复核</option>
+              <option value="lossy">有损编码文件</option>
+              <option value="inconclusive">无法判定</option>
+              <option value="pending">未完成分析</option>
+            </select>
+          </label>
+        </div>
+
+        <div class="batch-summary">
+          <span><b id="trackCount">0</b> 个文件</span>
+          <span class="summary-separator"></span>
+          <span class="summary-danger"><b id="suspiciousCount">0</b> 个需复核</span>
+        </div>
+
+        <div class="track-list" id="trackList"></div>
+
+        <div class="library-empty" id="libraryEmpty">
+          <div class="empty-wave" aria-hidden="true"><span></span><span></span><span></span><span></span><span></span><span></span><span></span></div>
+          <strong>尚未载入音频</strong>
+          <button class="text-button" id="emptyAddButton" type="button">选择音频文件</button>
+        </div>
+
+        <div class="library-footer">
+          <button class="button secondary full" id="exportButton" type="button" disabled><span aria-hidden="true">↓</span> 导出检测报告</button>
+        </div>
+      </aside>
+
+      <main class="main-view">
+        <section class="welcome-view" id="welcomeView">
+          <div class="welcome-spectrum" aria-hidden="true">
+            <span style="--h:24%"></span><span style="--h:47%"></span><span style="--h:68%"></span><span style="--h:38%"></span>
+            <span style="--h:82%"></span><span style="--h:58%"></span><span style="--h:91%"></span><span style="--h:45%"></span>
+            <span style="--h:73%"></span><span style="--h:35%"></span><span style="--h:61%"></span><span style="--h:27%"></span>
+          </div>
+          <h2>频谱与无损检测工作台</h2>
+          <p>添加文件后开始分析</p>
+          <button class="button primary" id="welcomeAddButton" type="button"><span aria-hidden="true">＋</span> 添加音频</button>
+          <div class="drop-indicator">也可将文件拖到窗口内</div>
+        </section>
+
+        <section class="detail-view hidden" id="detailView">
+          <div class="track-heading">
+            <div class="track-title-wrap">
+              <h2 id="detailTitle">—</h2>
+              <div class="metadata-line" id="metadataLine"></div>
+            </div>
+            <div class="verdict-badge neutral" id="verdictBadge">
+              <span class="verdict-dot"></span>
+              <div><small>分析状态</small><strong id="verdictText">等待中</strong></div>
+              <b id="verdictScore">—</b>
+            </div>
+          </div>
+
+          <section class="spectrogram-tool" aria-label="频谱图">
+            <div class="tool-strip">
+              <div class="tool-title">
+                <strong>频谱图</strong>
+                <span id="viewRangeLabel">0 – 22.1 kHz</span>
+              </div>
+              <div class="view-controls">
+                <label>上限
+                  <select id="frequencySelect">
+                    <option value="auto">自动</option>
+                    <option value="20000">20 kHz</option>
+                    <option value="22050">22.05 kHz</option>
+                    <option value="24000">24 kHz</option>
+                    <option value="48000">48 kHz</option>
+                  </select>
+                </label>
+                <label>动态范围
+                  <select id="rangeSelect">
+                    <option value="90">90 dB</option>
+                    <option value="110" selected>110 dB</option>
+                    <option value="130">130 dB</option>
+                  </select>
+                </label>
+                <label>配色
+                  <select id="paletteSelect">
+                    <option value="classic">经典</option>
+                    <option value="thermal">热力</option>
+                    <option value="mono">灰阶</option>
+                  </select>
+                </label>
+              </div>
+            </div>
+
+            <div class="spectrogram-stage" id="spectrogramStage">
+              <canvas id="spectrogramCanvas"></canvas>
+              <div class="canvas-empty" id="canvasEmpty">
+                <div class="spinner" aria-hidden="true"></div>
+                <span id="canvasMessage">等待分析</span>
+              </div>
+              <div class="hover-readout hidden" id="hoverReadout"></div>
+            </div>
+
+            <div class="transport">
+              <button class="transport-button" id="playButton" type="button" aria-label="播放" title="播放">▶</button>
+              <span class="time-readout" id="currentTime">00:00</span>
+              <input class="seek" id="seekInput" type="range" min="0" max="1000" value="0" aria-label="播放位置">
+              <span class="time-readout" id="durationTime">00:00</span>
+              <label class="volume-wrap" title="音量"><span aria-hidden="true">◖</span><input id="volumeInput" type="range" min="0" max="1" value="0.8" step="0.05" aria-label="音量"></label>
+              <audio id="audioPlayer" preload="metadata"></audio>
+            </div>
+          </section>
+
+          <section class="metrics-grid" aria-label="检测指标">
+            <article class="metric">
+              <span>疑似截止频率</span>
+              <strong id="cutoffMetric">—</strong>
+              <small id="cutoffSub">等待分析</small>
+            </article>
+            <article class="metric">
+              <span>截止陡峭度</span>
+              <strong id="dropMetric">—</strong>
+              <small id="dropSub">等待分析</small>
+            </article>
+            <article class="metric">
+              <span>高频延展</span>
+              <strong id="extensionMetric">—</strong>
+              <small id="extensionSub">等待分析</small>
+            </article>
+            <article class="metric">
+              <span>检测置信度</span>
+              <strong id="confidenceMetric">—</strong>
+              <small id="confidenceSub">多特征综合</small>
+            </article>
+          </section>
+
+          <section class="evidence-section">
+            <div class="section-heading">
+              <div><h3>判定依据</h3><p id="analysisSummary">分析完成后显示主要证据</p></div>
+              <button class="button secondary compact" id="reanalyzeButton" type="button"><span aria-hidden="true">↻</span> 重新分析</button>
+            </div>
+            <div class="evidence-list" id="evidenceList"></div>
+          </section>
+
+          <p class="method-note">自动检测基于频谱截止、高频能量和跨时段一致性等特征，只表示可疑程度；老录音、低通母带和采样率转换都可能产生相似结果。</p>
+        </section>
+      </main>
+    </div>
+
+    <div class="drop-overlay hidden" id="dropOverlay"><div><strong>释放文件开始分析</strong><span>音频不会离开本机</span></div></div>
+    <div class="toast-stack" id="toastStack" aria-live="polite"></div>
+  </div>
+
+  <script src="analyzer-worker.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
